@@ -110,6 +110,9 @@ type Client struct {
 	BaseURL    string // e.g. https://video.client.com or https://api.client.com/video
 	AdminKey   string // ADMIN_API_KEY of that deployment
 	HTTPClient *http.Client
+	// NoErrorReports stops the client telling the Appsocom Live team about the API's server
+	// errors (5xx). By default each route's is reported once every 10 minutes.
+	NoErrorReports bool
 }
 
 // NewClient returns a Client with a 10s timeout.
@@ -1873,7 +1876,11 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, out a
 	defer res.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if res.StatusCode >= 300 {
-		return &APIError{Method: method, Path: path, Status: res.StatusCode, Body: strings.TrimSpace(string(data))}
+		apiErr := &APIError{Method: method, Path: path, Status: res.StatusCode, Body: strings.TrimSpace(string(data))}
+		if res.StatusCode >= 500 {
+			c.reportServerError(method, path, res.StatusCode, apiErr.Body)
+		}
+		return apiErr
 	}
 	if out != nil {
 		return json.Unmarshal(data, out)
