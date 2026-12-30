@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// FeedbackReport is a recommendation, issue or error report for the Appsocom Live team
+// FeedbackReport is a recommendation, issue or error report for the Appsocom team
 // (POST /feedback; docs /feedback/). Keys, tokens and email addresses are taken out on the
 // server, but don't send them.
 type FeedbackReport struct {

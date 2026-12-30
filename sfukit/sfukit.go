@@ -110,7 +110,7 @@ type Client struct {
 	BaseURL    string // e.g. https://video.client.com or https://api.client.com/video
 	AdminKey   string // ADMIN_API_KEY of that deployment
 	HTTPClient *http.Client
-	// NoErrorReports stops the client telling the Appsocom Live team about the API's server
+	// NoErrorReports stops the client telling the Appsocom team about the API's server
 	// errors (5xx). By default each route's is reported once every 10 minutes.
 	NoErrorReports bool
 }

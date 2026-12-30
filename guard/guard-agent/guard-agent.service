@@ -1,0 +1,35 @@
+[Unit]
+Description=Appsocom Guard agent (reads sign-ins and access logs, changes nothing)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/guard-agent
+# GUARD_KEY=gk_…  and, if you like, GUARD_LOGS=/var/log/nginx/access.log and GUARD_NAME=web-1. Keep it readable by root only.
+EnvironmentFile=/etc/guard-agent.env
+Restart=always
+RestartSec=10
+# A user made for this alone, that may read logs and nothing more
+DynamicUser=yes
+SupplementaryGroups=systemd-journal adm
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# Where it keeps fingerprints of the files it watches (/var/lib/appsocom-guard)
+StateDirectory=appsocom-guard
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+SystemCallFilter=@system-service
+MemoryMax=128M
+CPUQuota=20%
+
+[Install]
+WantedBy=multi-user.target

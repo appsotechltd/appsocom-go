@@ -1,6 +1,6 @@
-# Appsocom Live Go SDK
+# Appsocom Go SDK
 
-Go server SDK for [Appsocom Live](https://live.appsocom.com): mint join tokens, manage rooms and participants, moderate, record, run live streams in and out, and verify webhooks. Standard library only, Go 1.22+.
+Go server SDK for [Appsocom](https://appsocom.com): mint join tokens, manage rooms and participants, moderate, record, run live streams in and out, and verify webhooks. Standard library only, Go 1.22+.
 
 ```bash
 go get github.com/appsotechltd/appsocom-go
@@ -54,6 +54,20 @@ http.Handle("/assistant-tools", tools)
 ```
 
 `AssistantTools` is an `http.Handler` (or call `Handle(ctx, rawBody, signature)` yourself). It refuses bad or stale signatures with 401, answers `{"result": ...}` (`"done"` when a tool returns nil) or `{"error": ...}`, and hides any error other than an `*AssistantToolError`, and any panic, as "The tool failed.". Also: `AssistantConfig`, `DeleteAssistantConversation`, `VerifyAssistantToolCall`.
+
+## Guard
+
+Package `guard` tells [Appsocom Guard](https://app.appsocomguard.com) who visits your app and who fails to sign in, so it can spot attacks. It only watches: it never blocks a visitor, never waits on Guard, and does nothing without a key.
+
+```go
+g, err := guard.New(guard.Config{Key: os.Getenv("GUARD_KEY"), Cloudflare: true}) // Cloudflare: the app sits behind Cloudflare
+defer g.Close(ctx)
+http.ListenAndServe(":8080", g.Middleware(mux))
+
+g.SignIn(r, email, ok) // after each password or code check
+```
+
+It sends the address, method, path, status, browser name and, for sign-ins, the account tried (Guard keeps only a hash and a hint). It never sends bodies, cookies or passwords, and values that look like secrets are taken out of the path. Behind another proxy, set `TrustedProxies` or `ClientIP`, or every visitor looks like the proxy.
 
 Self-hosting your own deployment instead? Point the client at it and pass its admin key.
 

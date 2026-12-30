@@ -10,7 +10,7 @@ import (
 )
 
 // Videos (video on demand on R2): uploads go straight from the browser to the
-// upload link, Appsocom Live turns them into HLS, and viewers play with signed links.
+// upload link, Appsocom turns them into HLS, and viewers play with signed links.
 // Docs: https://docs.appsocom.dev/videos/
 
 // Video is one video in the project's library.
