@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -122,5 +123,33 @@ func TestPrefixOfMatchesGuards(t *testing.T) {
 		if got := prefixOf(in); got != want {
 			t.Errorf("prefixOf(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestSweepSetsItsOwnLimits(t *testing.T) {
+	// A sign Guard didn't ship, or "/" alone, can't widen a sweep into reading every line.
+	if _, ok := tidyAsk(sweepAsk{ID: "sw_abcdefgh12", Prefixes: []string{"/", "", "nope", "/a b", "/a/b/c"}}); ok {
+		t.Fatal("no allowed path should mean no sweep")
+	}
+	a, ok := tidyAsk(sweepAsk{ID: "sw_abcdefgh12", Prefixes: []string{"/files/..", "/files/..", "/x", "/y", "/z", "/w", "/v"}, Markers: []string{"/", "e", "%2E"}})
+	if !ok || len(a.Prefixes) != mostPrefixes || a.Prefixes[0] != "/files/.." || len(a.Markers) != 1 || a.Markers[0] != "%2e" {
+		t.Fatalf("tidied: %+v %v", a, ok)
+	}
+	if a, _ := tidyAsk(sweepAsk{ID: "sw_abcdefgh12", Prefixes: []string{"/x"}, Markers: []string{"a"}}); len(a.Markers) != len(ownMarkers) {
+		t.Fatalf("unknown signs fall back to the agent's own: %v", a.Markers)
+	}
+	if _, ok := tidyAsk(sweepAsk{ID: "../../etc", Prefixes: []string{"/x"}}); ok {
+		t.Fatal("an odd id must be refused")
+	}
+	var b sweepBudget
+	now := time.Now()
+	if !b.take("sw_1", now) || b.take("sw_1", now) {
+		t.Fatal("a sweep runs once")
+	}
+	for i := 0; i < mostSweepsDay+3; i++ {
+		b.take(fmt.Sprintf("sw_n%d", i), now)
+	}
+	if b.n != mostSweepsDay || b.take("sw_late", now) || !b.take("sw_late", now.Add(24*time.Hour)) {
+		t.Fatalf("daily limit: %d", b.n)
 	}
 }

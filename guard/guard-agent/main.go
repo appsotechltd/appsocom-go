@@ -32,8 +32,15 @@ import (
 	"github.com/appsotechltd/appsocom-go/guard"
 )
 
+// version is set when Guard builds the agent (guard/scripts/agent.sh); "dev" otherwise.
+var version = "dev"
+
 func main() {
 	log.SetFlags(0)
+	if len(os.Args) > 1 && (os.Args[1] == "-version" || os.Args[1] == "--version") {
+		fmt.Println("guard-agent", version)
+		return
+	}
 	key, url := strings.TrimSpace(os.Getenv("GUARD_KEY")), os.Getenv("GUARD_URL")
 	if key == "" {
 		log.Fatal("guard-agent: set GUARD_KEY to the project's key")
@@ -367,7 +374,7 @@ func report(ctx context.Context, url, key, name string, l looked) error {
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "appsocom-guard-agent/1")
+	req.Header.Set("User-Agent", "appsocom-guard-agent/1 ("+version+")")
 	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := c.Do(req)
 	if err != nil {

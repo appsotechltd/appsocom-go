@@ -31,7 +31,73 @@ const (
 	sweepFor   = 2 * time.Minute // the most one sweep may read for
 	mostSwept  = 1000            // the most lines one answer may hold (Guard's MOST_SWEPT)
 	mostLine   = 64 << 10
+
+	// The agent's own limits, whatever Guard asks for (Guard keeps the same ones on its side).
+	mostAsksAPoll = 5  // sweeps answered in one look
+	mostSweepsDay = 10 // sweeps answered in a day (Guard's SWEEPS_A_DAY)
+	mostPrefixes  = 5  // paths one sweep may look under (Guard sends at most 5)
+	mostPrefixLen = 200
 )
+
+// ownMarkers are the only attack signs a sweep may look for (Guard's SWEEP_MARKERS). A sign Guard sends that is
+// not on this list is ignored, so a sweep can never be widened into reading every line.
+var ownMarkers = []string{"..", "%2e", "%2f", "%5c", "%00", ".env"}
+
+// tidyAsk keeps only what the agent itself allows of a sweep Guard asks for. ok is false when nothing safe is left.
+func tidyAsk(a sweepAsk) (sweepAsk, bool) {
+	if len(a.ID) < 11 || len(a.ID) > 43 || !strings.HasPrefix(a.ID, "sw_") || strings.Trim(a.ID[3:], "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != "" {
+		return sweepAsk{}, false
+	}
+	out := sweepAsk{ID: a.ID}
+	seen := map[string]bool{}
+	for _, p := range a.Prefixes {
+		if len(out.Prefixes) == mostPrefixes {
+			break
+		}
+		if len(p) < 2 || len(p) > mostPrefixLen || p[0] != '/' || seen[p] || strings.IndexFunc(p, func(r rune) bool { return r <= ' ' || r == 0x7f }) >= 0 || prefixOf(p) != p {
+			continue
+		}
+		seen[p] = true
+		out.Prefixes = append(out.Prefixes, p)
+	}
+	if len(out.Prefixes) == 0 {
+		return sweepAsk{}, false
+	}
+	for _, m := range a.Markers {
+		for _, own := range ownMarkers {
+			if strings.EqualFold(m, own) {
+				out.Markers = append(out.Markers, own)
+				break
+			}
+		}
+	}
+	if len(out.Markers) == 0 {
+		out.Markers = ownMarkers
+	}
+	return out, true
+}
+
+// sweepBudget counts the sweeps answered today and remembers which were answered or refused, so none runs twice.
+type sweepBudget struct {
+	day  string
+	n    int
+	done map[string]bool
+}
+
+func (b *sweepBudget) take(id string, now time.Time) bool {
+	if day := now.UTC().Format("2006-01-02"); day != b.day {
+		b.day, b.n = day, 0
+	}
+	if b.done == nil || len(b.done) > 1000 {
+		b.done = map[string]bool{}
+	}
+	if b.done[id] || b.n >= mostSweepsDay {
+		return false
+	}
+	b.done[id] = true
+	b.n++
+	return true
+}
 
 type sweepAsk struct {
 	ID       string   `json:"id"`
@@ -96,7 +162,7 @@ func sweepFiles(ctx context.Context, logs []string, a sweepAsk, until time.Time)
 	}
 	markers := a.Markers
 	if len(markers) == 0 {
-		markers = []string{"..", "%2e", "%2f", "%5c", "%00", ".env"}
+		markers = ownMarkers
 	}
 	attackLike := func(target string) bool {
 		low := strings.ToLower(target)
@@ -191,6 +257,7 @@ func eachLine(path string, each func(string) bool) error {
 func sweeps(ctx context.Context, q *quiet, url, key, name string, logs []string) {
 	t := time.NewTicker(sweepEvery)
 	defer t.Stop()
+	var budget sweepBudget
 	for {
 		var asks struct {
 			Sweeps []sweepAsk `json:"sweeps"`
@@ -198,7 +265,18 @@ func sweeps(ctx context.Context, q *quiet, url, key, name string, logs []string)
 		if err := ask(ctx, url, key, "/v1/sweep/asks", map[string]any{"server": name}, &asks); err != nil {
 			q.say("sweep", err.Error())
 		}
-		for _, a := range asks.Sweeps {
+		for i, raw := range asks.Sweeps {
+			if i == mostAsksAPoll {
+				break
+			}
+			a, ok := tidyAsk(raw)
+			if !ok {
+				q.say("sweep", "a sweep asked for paths the agent doesn't allow, so it was left out")
+				continue
+			}
+			if !budget.take(a.ID, time.Now()) {
+				continue
+			}
 			got := sweepFiles(ctx, logs, a, time.Now().Add(sweepFor))
 			if got.Lines == nil {
 				got.Lines = []sweptLine{}
@@ -228,7 +306,7 @@ func ask(ctx context.Context, url, key, path string, body any, into any) error {
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "appsocom-guard-agent/1")
+	req.Header.Set("User-Agent", "appsocom-guard-agent/1 ("+version+")")
 	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := c.Do(req)
 	if err != nil {

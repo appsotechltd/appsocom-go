@@ -48,3 +48,5 @@ When an owner presses **Sweep logs** on an attack in Guard (or lets Guard ask by
 attack), the agent searches the `GUARD_LOGS` files and their turned-over copies (`access.log.1`, `access.log.2.gz`, …) for lines that
 look like that attack on the same paths. It only reads them, stops after two minutes or 1,000 lines, and sends back only those lines:
 time, address, method, path (secrets hidden), status and size. It asks Guard once a minute; nothing is read until someone asks.
+The agent sets its own limits whatever Guard asks for: only its own built-in attack signs, at most 5 paths a sweep (never `/` alone),
+at most 5 sweeps a minute and 10 a day, and each sweep once.
