@@ -20,7 +20,7 @@ sudo systemctl enable --now guard-agent
 | Setting | |
 |---|---|
 | `GUARD_KEY` | The project's key. Needed. |
-| `GUARD_LOGS` | Access logs, with commas between. Leave out those of an app that already uses Guard's package, or each request counts twice. |
+| `GUARD_LOGS` | Access logs, with commas between. Leave out those of an app that already uses Guard's package, or each request counts twice. With the one-command install, `GUARD_LOGS=none` takes no access logs. |
 | `GUARD_NAME` | What to call the server. Its host name if left out. |
 | `GUARD_SSH`, `GUARD_CHECKS`, `GUARD_SWEEP` | `off` leaves that part out. |
 
